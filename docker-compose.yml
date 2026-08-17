@@ -1,0 +1,19 @@
+version: '3.8'
+
+services:
+  enx-spider:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: enx-spider
+    ports:
+      - "8010:8000"
+    environment:
+      - PYTHONUNBUFFERED=1
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://localhost:8000/"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
