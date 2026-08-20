@@ -32,6 +32,9 @@ class SingleQueryResponse(BaseModel):
     tracking_number: str
     title: str
     no_data: bool
+    search_information: Dict[str, str]
+    tracking_information: Dict[str, str]
+    flight_schedule: List[Dict[str, str]]
     events: List[Dict]
 
 
@@ -76,6 +79,9 @@ async def query_single(request: SingleQueryRequest):
             tracking_number=result["tracking_number"],
             title=result["title"],
             no_data=result["no_data"],
+            search_information=result["search_information"],
+            tracking_information=result["tracking_information"],
+            flight_schedule=result["flight_schedule"],
             events=result["events"],
         )
     except Exception as e:
@@ -110,6 +116,9 @@ async def query_batch(request: BatchQueryRequest):
                     tracking_number=r["tracking_number"],
                     title=r["title"],
                     no_data=r["no_data"],
+                    search_information=r["search_information"],
+                    tracking_information=r["tracking_information"],
+                    flight_schedule=r["flight_schedule"],
                     events=r["events"],
                 )
                 for r in results

@@ -1,0 +1,654 @@
+app:
+  description: 根据用户 Query 自动选择单票查询或批量查询分支。
+  icon: 🚦
+  icon_background: '#E8F3FF'
+  icon_type: emoji
+  mode: advanced-chat
+  name: 日本通运智能路由查询
+  use_icon_as_answer_icon: false
+dependencies: []
+kind: app
+version: 0.6.0
+workflow:
+  conversation_variables: []
+  environment_variables: []
+  features:
+    file_upload:
+      enabled: false
+    opening_statement: |-
+      请输入查询要求和运单号。
+      - 单票：查询 NEC47440772
+      - 批量：批量查询 NEC47440772、NEC47507563、NEC47440750、NEC48825560、NEC48822804、NEC48824845、NEC48822174
+    retriever_resource:
+      enabled: false
+    sensitive_word_avoidance:
+      enabled: false
+    speech_to_text:
+      enabled: false
+    suggested_questions:
+    - 查询 NEC47440772 的完整物流信息
+    - NEC47440772 现在到哪里了？
+    - 批量查询 NEC47440772、NEC47507563、NEC47440750、NEC48825560、NEC48822804、NEC48824845、NEC48822174
+    - 一起查询 NEC47440772、NEC47507563、NEC47440750、NEC48825560、NEC48822804、NEC48824845、NEC48822174
+    suggested_questions_after_answer:
+      enabled: false
+    text_to_speech:
+      enabled: false
+      language: ''
+      voice: ''
+  graph:
+    edges:
+    - data:
+        isInIteration: false
+        isInLoop: false
+        sourceType: start
+        targetType: code
+      id: route_start-source-route_parse-target
+      source: route_start
+      sourceHandle: source
+      target: route_parse
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data:
+        isInIteration: false
+        isInLoop: false
+        sourceType: code
+        targetType: if-else
+      id: route_parse-source-route_branch-target
+      source: route_parse
+      sourceHandle: source
+      target: route_branch
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data:
+        isInIteration: false
+        isInLoop: false
+        sourceType: if-else
+        targetType: tool
+      id: route_branch-single-route_single_tool-target
+      source: route_branch
+      sourceHandle: single
+      target: route_single_tool
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data:
+        isInIteration: false
+        isInLoop: false
+        sourceType: tool
+        targetType: code
+      id: route_single_tool-source-route_single_format-target
+      source: route_single_tool
+      sourceHandle: source
+      target: route_single_format
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data:
+        isInIteration: false
+        isInLoop: false
+        sourceType: code
+        targetType: answer
+      id: route_single_format-source-route_single_answer-target
+      source: route_single_format
+      sourceHandle: source
+      target: route_single_answer
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data:
+        isInIteration: false
+        isInLoop: false
+        sourceType: if-else
+        targetType: tool
+      id: route_branch-batch-route_batch_tool-target
+      source: route_branch
+      sourceHandle: batch
+      target: route_batch_tool
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data:
+        isInIteration: false
+        isInLoop: false
+        sourceType: tool
+        targetType: code
+      id: route_batch_tool-source-route_batch_format-target
+      source: route_batch_tool
+      sourceHandle: source
+      target: route_batch_format
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data:
+        isInIteration: false
+        isInLoop: false
+        sourceType: code
+        targetType: answer
+      id: route_batch_format-source-route_batch_answer-target
+      source: route_batch_format
+      sourceHandle: source
+      target: route_batch_answer
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data:
+        isInIteration: false
+        isInLoop: false
+        sourceType: if-else
+        targetType: answer
+      id: route_branch-false-route_unclear_answer-target
+      source: route_branch
+      sourceHandle: 'false'
+      target: route_unclear_answer
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    nodes:
+    - data:
+        desc: 接收用户的自然语言查询
+        selected: false
+        title: 用户输入
+        type: start
+        variables: []
+      height: 54
+      id: route_start
+      position:
+        x: 40
+        y: 420
+      positionAbsolute:
+        x: 40
+        y: 420
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 244
+    - data:
+        code: |-
+          import re
+
+          def main(query: str) -> dict:
+              raw = (query or "").strip()
+              upper = raw.upper()
+              tracking_numbers = list(dict.fromkeys(
+                  re.findall(r"(?<![A-Z0-9])([A-Z]{2,5}\d{6,20})(?![A-Z0-9])", upper)
+              ))
+
+              batch_keywords = ("批量", "多个", "一起查询", "全部查询")
+
+              if not tracking_numbers:
+                  intent = "unclear"
+                  error_message = "未识别到运单号。请按类似 `查询 NEC47440772` 的格式输入。"
+              elif len(tracking_numbers) > 1 or any(keyword in raw for keyword in batch_keywords):
+                  intent = "batch"
+                  error_message = ""
+              else:
+                  intent = "single"
+                  error_message = ""
+
+              return {
+                  "intent": intent,
+                  "single_tracking_no": tracking_numbers[0] if tracking_numbers else "",
+                  "tracking_numbers": tracking_numbers,
+                  "error_message": error_message,
+              }
+        code_language: python3
+        desc: 确定查询意图并提取运单号，不依赖大模型
+        outputs:
+          error_message:
+            children: null
+            type: string
+          intent:
+            children: null
+            type: string
+          single_tracking_no:
+            children: null
+            type: string
+          tracking_numbers:
+            children: null
+            type: array[string]
+        selected: false
+        title: 识别意图与参数
+        type: code
+        variables:
+        - value_selector:
+          - sys
+          - query
+          variable: query
+      height: 122
+      id: route_parse
+      position:
+        x: 360
+        y: 420
+      positionAbsolute:
+        x: 360
+        y: 420
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 244
+    - data:
+        cases:
+        - case_id: single
+          conditions:
+          - comparison_operator: is
+            id: route_condition_single
+            value: single
+            varType: string
+            variable_selector:
+            - route_parse
+            - intent
+          id: single
+          logical_operator: and
+        - case_id: batch
+          conditions:
+          - comparison_operator: is
+            id: route_condition_batch
+            value: batch
+            varType: string
+            variable_selector:
+            - route_parse
+            - intent
+          id: batch
+          logical_operator: and
+        desc: 根据意图进入单票、批量或提示分支
+        selected: false
+        title: 意图路由
+        type: if-else
+      height: 174
+      id: route_branch
+      position:
+        x: 680
+        y: 420
+      positionAbsolute:
+        x: 680
+        y: 420
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 244
+    - data:
+        desc: 仅在单票意图下调用
+        provider_id: 65e4b927-81ed-4be4-9b4f-458845a2984f
+        provider_name: 日本通运物流查询
+        provider_type: api
+        selected: false
+        title: 单票查询工具
+        tool_configurations: {}
+        tool_label: query_nippon_express_tracking
+        tool_name: query_nippon_express_tracking
+        tool_node_version: '2'
+        tool_parameters:
+          tracking_no:
+            type: mixed
+            value: '{{#route_parse.single_tracking_no#}}'
+        type: tool
+      height: 142
+      id: route_single_tool
+      position:
+        x: 1020
+        y: 20
+      positionAbsolute:
+        x: 1020
+        y: 20
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 244
+    - data:
+        code: |-
+          import json
+
+          def _cell(value) -> str:
+              if isinstance(value, (dict, list)):
+                  value = json.dumps(value, ensure_ascii=False)
+              return str(value if value is not None else "").replace("|", "\\|").replace("\n", " ")
+
+          FIELD_LABELS = {
+              "tracking_number": "Tracking Number",
+              "title": "Page Title",
+              "no_data": "No Data",
+              "search_reference": "Search Reference",
+              "search_number": "Search No.",
+              "hbl_awb": "H.BL/AWB",
+              "awb_date": "AWB Date",
+              "mode_of_transport": "Mode of Transport",
+              "latest_status": "Latest Status",
+              "port_of_departure": "Port of Departure",
+              "port_of_destination": "Port of Destination",
+              "number_of_packages": "NO. OF PACKAGES",
+              "weight": "WEIGHT",
+              "stage": "Stage",
+              "schedule_type": "Schedule Type",
+              "location": "Location",
+              "flight_number": "Flight Number",
+              "event": "Event",
+              "date_time": "Date / Time",
+          }
+
+          def _object_table(item: dict, ordered_keys: list = None) -> list:
+              if not isinstance(item, dict) or not item:
+                  return ["No data."]
+              keys = ordered_keys or list(item.keys())
+              keys = [key for key in keys if key in item]
+              return [
+                  "| Field | Value |",
+                  "|---|---|",
+                  *[f"| {_cell(FIELD_LABELS.get(key, key))} | {_cell(item.get(key))} |" for key in keys],
+              ]
+
+          def _list_table(items: list, empty_message: str) -> list:
+              if not items:
+                  return [empty_message]
+              columns = []
+              for item in items:
+                  if isinstance(item, dict):
+                      for key in item:
+                          if key not in columns:
+                              columns.append(key)
+              lines = [
+                  "| " + " | ".join(FIELD_LABELS.get(key, key) for key in columns) + " |",
+                  "|" + "|".join(["---"] * len(columns)) + "|",
+              ]
+              for item in items:
+                  lines.append("| " + " | ".join(_cell(item.get(key)) for key in columns) + " |")
+              return lines
+
+          def main(result_text: str) -> dict:
+              try:
+                  data = json.loads(result_text or "{}")
+              except (TypeError, ValueError, json.JSONDecodeError):
+                  raw = result_text or ""
+                  markdown = "The response could not be parsed as JSON."
+              else:
+                  raw = json.dumps(data, ensure_ascii=False, indent=2)
+                  if isinstance(data, dict):
+                      lines = ["#### Search Information", ""]
+                      lines.extend(_object_table(data.get("search_information") or {}))
+                      lines.extend(["", "#### Tracking Information", ""])
+                      lines.extend(_object_table(data.get("tracking_information") or {}))
+                      lines.extend(["", "#### Flight Schedule", ""])
+                      lines.extend(_list_table(
+                          data.get("flight_schedule") or [],
+                          "No flight schedule information.",
+                      ))
+                      lines.extend(["", "#### Tracking Events", ""])
+                      lines.extend(_list_table(data.get("events") or [], "No tracking events."))
+                      markdown = "\n".join(lines)
+                  else:
+                      markdown = "The returned JSON is not an object."
+              return {
+                  "answer": (
+                      "### Complete Single-Tracking API Response\n\n"
+                      "Tool: `query_nippon_express_tracking`\n\n"
+                      + markdown + "\n\n"
+                      + "#### Complete JSON\n\n"
+                      + "```json\n" + raw + "\n```"
+                  )
+              }
+        code_language: python3
+        desc: 格式化单票工具返回值
+        outputs:
+          answer:
+            children: null
+            type: string
+        selected: false
+        title: 格式化单票结果
+        type: code
+        variables:
+        - value_selector:
+          - route_single_tool
+          - text
+          variable: result_text
+      height: 122
+      id: route_single_format
+      position:
+        x: 1360
+        y: 20
+      positionAbsolute:
+        x: 1360
+        y: 20
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 244
+    - data:
+        answer: '{{#route_single_format.answer#}}'
+        desc: 返回单票查询结果
+        selected: false
+        title: 单票结果
+        type: answer
+        variables: []
+      height: 105
+      id: route_single_answer
+      position:
+        x: 1700
+        y: 20
+      positionAbsolute:
+        x: 1700
+        y: 20
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 244
+    - data:
+        desc: 仅在批量意图下调用
+        provider_id: 65e4b927-81ed-4be4-9b4f-458845a2984f
+        provider_name: 日本通运物流查询
+        provider_type: api
+        selected: false
+        title: 批量查询工具
+        tool_configurations: {}
+        tool_label: query_nippon_express_tracking_batch
+        tool_name: query_nippon_express_tracking_batch
+        tool_node_version: '2'
+        tool_parameters:
+          tracking_numbers:
+            type: variable
+            value:
+            - route_parse
+            - tracking_numbers
+        type: tool
+      height: 142
+      id: route_batch_tool
+      position:
+        x: 1020
+        y: 300
+      positionAbsolute:
+        x: 1020
+        y: 300
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 244
+    - data:
+        code: |-
+          import json
+
+          def _cell(value) -> str:
+              if isinstance(value, (dict, list)):
+                  value = json.dumps(value, ensure_ascii=False)
+              return str(value if value is not None else "").replace("|", "\\|").replace("\n", " ")
+
+          FIELD_LABELS = {
+              "tracking_number": "Tracking Number",
+              "title": "Page Title",
+              "no_data": "No Data",
+              "search_reference": "Search Reference",
+              "search_number": "Search No.",
+              "hbl_awb": "H.BL/AWB",
+              "awb_date": "AWB Date",
+              "mode_of_transport": "Mode of Transport",
+              "latest_status": "Latest Status",
+              "port_of_departure": "Port of Departure",
+              "port_of_destination": "Port of Destination",
+              "number_of_packages": "NO. OF PACKAGES",
+              "weight": "WEIGHT",
+              "stage": "Stage",
+              "schedule_type": "Schedule Type",
+              "location": "Location",
+              "flight_number": "Flight Number",
+              "event": "Event",
+              "date_time": "Date / Time",
+              "total": "Total",
+              "success_count": "Successful Queries",
+          }
+
+          def _object_table(item: dict, ordered_keys: list = None) -> list:
+              if not isinstance(item, dict) or not item:
+                  return ["No data."]
+              keys = ordered_keys or list(item.keys())
+              keys = [key for key in keys if key in item]
+              return [
+                  "| Field | Value |",
+                  "|---|---|",
+                  *[f"| {_cell(FIELD_LABELS.get(key, key))} | {_cell(item.get(key))} |" for key in keys],
+              ]
+
+          def _list_table(items: list, empty_message: str) -> list:
+              if not items:
+                  return [empty_message]
+              columns = []
+              for item in items:
+                  if isinstance(item, dict):
+                      for key in item:
+                          if key not in columns:
+                              columns.append(key)
+              lines = [
+                  "| " + " | ".join(FIELD_LABELS.get(key, key) for key in columns) + " |",
+                  "|" + "|".join(["---"] * len(columns)) + "|",
+              ]
+              for item in items:
+                  lines.append("| " + " | ".join(_cell(item.get(key)) for key in columns) + " |")
+              return lines
+
+          def main(result_text: str) -> dict:
+              try:
+                  data = json.loads(result_text or "{}")
+              except (TypeError, ValueError, json.JSONDecodeError):
+                  raw = result_text or ""
+                  markdown = "The response could not be parsed as JSON."
+              else:
+                  raw = json.dumps(data, ensure_ascii=False, indent=2)
+                  if isinstance(data, dict):
+                      results = data.get("results") or []
+                      lines = [
+                          "#### Batch Summary",
+                          "",
+                          "| Field | Value |",
+                          "|---|---|",
+                      ]
+                      for key, value in data.items():
+                          if key != "results":
+                              lines.append(f"| {_cell(FIELD_LABELS.get(key, key))} | {_cell(value)} |")
+                      for index, item in enumerate(results, start=1):
+                          if not isinstance(item, dict):
+                              continue
+                          lines.extend([
+                              "",
+                              f"#### Shipment {index}: `{_cell(item.get('tracking_number', 'Unknown'))}`",
+                              "",
+                          ])
+                          lines.extend(_object_table(item.get("search_information") or {}))
+                          lines.extend(["", "##### Tracking Information", ""])
+                          lines.extend(_object_table(item.get("tracking_information") or {}))
+                          lines.extend(["", "##### Flight Schedule", ""])
+                          lines.extend(_list_table(
+                              item.get("flight_schedule") or [],
+                              "No flight schedule information.",
+                          ))
+                          lines.extend(["", "##### Tracking Events", ""])
+                          lines.extend(_list_table(item.get("events") or [], "No tracking events."))
+                      markdown = "\n".join(lines)
+                  else:
+                      markdown = "The returned JSON is not an object."
+              return {
+                  "answer": (
+                      "### Complete Batch-Tracking API Response\n\n"
+                      "Tool: `query_nippon_express_tracking_batch`\n\n"
+                      + markdown + "\n\n"
+                      + "#### Complete JSON\n\n"
+                      + "```json\n" + raw + "\n```"
+                  )
+              }
+        code_language: python3
+        desc: 格式化批量工具返回值
+        outputs:
+          answer:
+            children: null
+            type: string
+        selected: false
+        title: 格式化批量结果
+        type: code
+        variables:
+        - value_selector:
+          - route_batch_tool
+          - text
+          variable: result_text
+      height: 122
+      id: route_batch_format
+      position:
+        x: 1360
+        y: 300
+      positionAbsolute:
+        x: 1360
+        y: 300
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 244
+    - data:
+        answer: '{{#route_batch_format.answer#}}'
+        desc: 返回批量查询结果
+        selected: false
+        title: 批量结果
+        type: answer
+        variables: []
+      height: 105
+      id: route_batch_answer
+      position:
+        x: 1700
+        y: 300
+      positionAbsolute:
+        x: 1700
+        y: 300
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 244
+    - data:
+        answer: '{{#route_parse.error_message#}}'
+        desc: Query 中没有有效运单号时返回提示
+        selected: false
+        title: 补充信息提示
+        type: answer
+        variables: []
+      height: 105
+      id: route_unclear_answer
+      position:
+        x: 1020
+        y: 620
+      positionAbsolute:
+        x: 1020
+        y: 620
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 244
+    viewport:
+      x: 0
+      y: 0
+      zoom: 0.55
+  rag_pipeline_variables: []

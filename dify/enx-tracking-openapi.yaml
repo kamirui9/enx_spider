@@ -1,0 +1,233 @@
+openapi: 3.0.3
+info:
+  title: Nippon Express Tracking
+  description: 通过本地 enx_spider 服务查询日本通运的单票或批量物流轨迹。
+  version: 1.0.0
+servers:
+- url: http://host.docker.internal:8010
+  description: Dify 容器通过宿主机映射端口访问
+paths:
+  /query:
+    post:
+      operationId: query_nippon_express_tracking
+      summary: 查询单个日本通运运单
+      description: 输入一个运单号，返回网页抓取的 Search Reference、Search No.、运单概览、航班计划和按时间倒序排列的物流事件。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SingleQueryRequest'
+            example:
+              tracking_no: NEC47440772
+      responses:
+        '200':
+          description: 查询成功；未查询到数据时 no_data 为 true。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SingleQueryResponse'
+        '400':
+          description: 运单号为空或格式无效。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: 抓取或解析失败。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /query_batch:
+    post:
+      operationId: query_nippon_express_tracking_batch
+      summary: 批量查询日本通运运单
+      description: 复用同一个浏览器实例查询多个运单号，适合批量处理。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BatchQueryRequest'
+            example:
+              tracking_numbers:
+              - NEC47440772
+              - NEC47507563
+      responses:
+        '200':
+          description: 批量查询完成。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BatchQueryResponse'
+        '400':
+          description: 运单号列表为空。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: 批量抓取或解析失败。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+components:
+  schemas:
+    SingleQueryRequest:
+      type: object
+      required:
+      - tracking_no
+      properties:
+        tracking_no:
+          type: string
+          description: 日本通运运单号。
+          example: NEC47440772
+    BatchQueryRequest:
+      type: object
+      required:
+      - tracking_numbers
+      properties:
+        tracking_numbers:
+          type: array
+          minItems: 1
+          description: 需要查询的日本通运运单号列表。
+          items:
+            type: string
+          example:
+          - NEC47440772
+          - NEC47507563
+    TrackingEvent:
+      type: object
+      description: 单条物流事件；字段名称与日本通运查询页保持一致。
+      properties:
+        Status:
+          type: string
+          description: 物流状态。
+        Location:
+          type: string
+          description: 事件地点。
+        Event Date:
+          type: string
+          description: 事件发生时间。
+        Reference / Flight Details:
+          type: string
+          description: 运单参考号、航班号、MAWB 等运输参考信息。
+        Routing / Remarks:
+          type: string
+          description: 下一目的地、处理站点、数据来源等路径或备注信息。
+      additionalProperties: true
+    TrackingInformation:
+      type: object
+      description: Tracking Information 概览；不包含 Search Reference、Search No. 和 Exceptions。
+      properties:
+        hbl_awb:
+          type: string
+          description: H.BL/AWB。
+        awb_date:
+          type: string
+          description: AWB Date。
+        mode_of_transport:
+          type: string
+          description: Mode of Transport。
+        latest_status:
+          type: string
+          description: Latest Status。
+        port_of_departure:
+          type: string
+          description: Port of Departure。
+        port_of_destination:
+          type: string
+          description: Port of Destination。
+        number_of_packages:
+          type: string
+          description: NO. OF PACKAGES。
+        weight:
+          type: string
+          description: WEIGHT，包含页面显示的单位。
+      additionalProperties: false
+    SearchInformation:
+      type: object
+      description: 从查询结果页面头部抓取的查询信息。
+      properties:
+        search_reference:
+          type: string
+          description: Search Reference。
+        search_number:
+          type: string
+          description: Search No.。
+      additionalProperties: false
+    FlightScheduleItem:
+      type: object
+      description: 一条实际或计划的出发/到达航班信息。
+      properties:
+        stage:
+          type: string
+          description: Departure 或 Arrival。
+        schedule_type:
+          type: string
+          enum: [actual, planned]
+          description: 实际或计划信息。
+        location:
+          type: string
+          description: 地点及机场代码。
+        flight_number:
+          type: string
+          description: 航班号；页面未提供时为空字符串。
+        event:
+          type: string
+          description: Departed、Departure、Arrived 或 Arrival。
+        date_time:
+          type: string
+          description: 页面显示的日期时间。
+      additionalProperties: false
+    SingleQueryResponse:
+      type: object
+      required:
+      - tracking_number
+      - title
+      - no_data
+      - search_information
+      - tracking_information
+      - flight_schedule
+      - events
+      properties:
+        tracking_number:
+          type: string
+        title:
+          type: string
+        no_data:
+          type: boolean
+        search_information:
+          $ref: '#/components/schemas/SearchInformation'
+        tracking_information:
+          $ref: '#/components/schemas/TrackingInformation'
+        flight_schedule:
+          type: array
+          items:
+            $ref: '#/components/schemas/FlightScheduleItem'
+        events:
+          type: array
+          items:
+            $ref: '#/components/schemas/TrackingEvent'
+    BatchQueryResponse:
+      type: object
+      required:
+      - results
+      - total
+      - success_count
+      properties:
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/SingleQueryResponse'
+        total:
+          type: integer
+        success_count:
+          type: integer
+    ErrorResponse:
+      type: object
+      properties:
+        detail:
+          type: string

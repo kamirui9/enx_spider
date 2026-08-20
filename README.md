@@ -12,14 +12,14 @@ docker-compose up -d --build
 docker-compose logs -f
 ```
 
-服务启动后访问 http://localhost:8000/docs 查看 API 文档。
+服务启动后访问 http://localhost:8010/docs 查看 API 文档。
 
 ## API 接口
 
 ### 单条查询
 
 ```bash
-curl -X POST http://localhost:8000/query \
+curl -X POST http://localhost:8010/query \
   -H "Content-Type: application/json" \
   -d '{"tracking_no": "NEC47440772"}'
 ```
@@ -27,7 +27,7 @@ curl -X POST http://localhost:8000/query \
 ### 批量查询
 
 ```bash
-curl -X POST http://localhost:8000/query_batch \
+curl -X POST http://localhost:8010/query_batch \
   -H "Content-Type: application/json" \
   -d '{"tracking_numbers": ["NEC47440772", "NEC47507563"]}'
 ```
