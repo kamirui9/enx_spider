@@ -1,10 +1,10 @@
 app:
-  description: 根据用户 Query 自动选择单票查询或批量查询分支。
+  description: Automatically routes each user query to single or batch tracking.
   icon: 🚦
   icon_background: '#E8F3FF'
   icon_type: emoji
   mode: advanced-chat
-  name: 日本通运智能路由查询
+  name: Nippon Express Smart Tracking
   use_icon_as_answer_icon: false
 dependencies: []
 kind: app
@@ -16,9 +16,9 @@ workflow:
     file_upload:
       enabled: false
     opening_statement: |-
-      请输入查询要求和运单号。
-      - 单票：查询 NEC47440772
-      - 批量：批量查询 NEC47440772、NEC47507563、NEC47440750、NEC48825560、NEC48822804、NEC48824845、NEC48822174
+      Enter your request and tracking number(s).
+      - Single tracking: Track NEC47440772
+      - Batch tracking: Track NEC47440772, NEC47507563, and NEC47440750
     retriever_resource:
       enabled: false
     sensitive_word_avoidance:
@@ -26,10 +26,8 @@ workflow:
     speech_to_text:
       enabled: false
     suggested_questions:
-    - 查询 NEC47440772 的完整物流信息
-    - NEC47440772 现在到哪里了？
-    - 批量查询 NEC47440772、NEC47507563、NEC47440750、NEC48825560、NEC48822804、NEC48824845、NEC48822174
-    - 一起查询 NEC47440772、NEC47507563、NEC47440750、NEC48825560、NEC48822804、NEC48824845、NEC48822174
+    - Show complete tracking information for NEC47440772
+    - Track NEC47440772, NEC47507563, and NEC47440750 in batch
     suggested_questions_after_answer:
       enabled: false
     text_to_speech:
@@ -148,9 +146,9 @@ workflow:
       zIndex: 0
     nodes:
     - data:
-        desc: 接收用户的自然语言查询
+        desc: Receives the user's natural-language query
         selected: false
-        title: 用户输入
+        title: User Input
         type: start
         variables: []
       height: 54
@@ -173,16 +171,17 @@ workflow:
           def main(query: str) -> dict:
               raw = (query or "").strip()
               upper = raw.upper()
+              lower = raw.lower()
               tracking_numbers = list(dict.fromkeys(
                   re.findall(r"(?<![A-Z0-9])([A-Z]{2,5}\d{6,20})(?![A-Z0-9])", upper)
               ))
 
-              batch_keywords = ("批量", "多个", "一起查询", "全部查询")
+              batch_keywords = ("batch", "multiple", "together", "all")
 
               if not tracking_numbers:
                   intent = "unclear"
-                  error_message = "未识别到运单号。请按类似 `查询 NEC47440772` 的格式输入。"
-              elif len(tracking_numbers) > 1 or any(keyword in raw for keyword in batch_keywords):
+                  error_message = "No tracking number was found. Use a format such as `Track NEC47440772`."
+              elif len(tracking_numbers) > 1 or any(keyword in lower for keyword in batch_keywords):
                   intent = "batch"
                   error_message = ""
               else:
@@ -196,7 +195,7 @@ workflow:
                   "error_message": error_message,
               }
         code_language: python3
-        desc: 确定查询意图并提取运单号，不依赖大模型
+        desc: Detects tracking intent and extracts tracking numbers without an LLM
         outputs:
           error_message:
             children: null
@@ -211,7 +210,7 @@ workflow:
             children: null
             type: array[string]
         selected: false
-        title: 识别意图与参数
+        title: Detect Intent and Parameters
         type: code
         variables:
         - value_selector:
@@ -255,9 +254,9 @@ workflow:
             - intent
           id: batch
           logical_operator: and
-        desc: 根据意图进入单票、批量或提示分支
+        desc: Routes to single tracking, batch tracking, or an input prompt
         selected: false
-        title: 意图路由
+        title: Intent Router
         type: if-else
       height: 174
       id: route_branch
@@ -273,12 +272,12 @@ workflow:
       type: custom
       width: 244
     - data:
-        desc: 仅在单票意图下调用
+        desc: Called only for single-tracking intent
         provider_id: 65e4b927-81ed-4be4-9b4f-458845a2984f
-        provider_name: 日本通运物流查询
+        provider_name: Nippon Express Tracking
         provider_type: api
         selected: false
-        title: 单票查询工具
+        title: Single-Tracking Tool
         tool_configurations: {}
         tool_label: query_nippon_express_tracking
         tool_name: query_nippon_express_tracking
@@ -393,13 +392,13 @@ workflow:
                   )
               }
         code_language: python3
-        desc: 格式化单票工具返回值
+        desc: Formats the complete single-tracking tool response
         outputs:
           answer:
             children: null
             type: string
         selected: false
-        title: 格式化单票结果
+        title: Format Single Result
         type: code
         variables:
         - value_selector:
@@ -421,9 +420,9 @@ workflow:
       width: 244
     - data:
         answer: '{{#route_single_format.answer#}}'
-        desc: 返回单票查询结果
+        desc: Returns the single-tracking result
         selected: false
-        title: 单票结果
+        title: Single Result
         type: answer
         variables: []
       height: 105
@@ -440,12 +439,12 @@ workflow:
       type: custom
       width: 244
     - data:
-        desc: 仅在批量意图下调用
+        desc: Called only for batch-tracking intent
         provider_id: 65e4b927-81ed-4be4-9b4f-458845a2984f
-        provider_name: 日本通运物流查询
+        provider_name: Nippon Express Tracking
         provider_type: api
         selected: false
-        title: 批量查询工具
+        title: Batch-Tracking Tool
         tool_configurations: {}
         tool_label: query_nippon_express_tracking_batch
         tool_name: query_nippon_express_tracking_batch
@@ -581,13 +580,13 @@ workflow:
                   )
               }
         code_language: python3
-        desc: 格式化批量工具返回值
+        desc: Formats the complete batch-tracking tool response
         outputs:
           answer:
             children: null
             type: string
         selected: false
-        title: 格式化批量结果
+        title: Format Batch Results
         type: code
         variables:
         - value_selector:
@@ -609,9 +608,9 @@ workflow:
       width: 244
     - data:
         answer: '{{#route_batch_format.answer#}}'
-        desc: 返回批量查询结果
+        desc: Returns the batch-tracking results
         selected: false
-        title: 批量结果
+        title: Batch Results
         type: answer
         variables: []
       height: 105
@@ -629,9 +628,9 @@ workflow:
       width: 244
     - data:
         answer: '{{#route_parse.error_message#}}'
-        desc: Query 中没有有效运单号时返回提示
+        desc: Prompts the user when the query contains no valid tracking number
         selected: false
-        title: 补充信息提示
+        title: Input Required
         type: answer
         variables: []
       height: 105
